@@ -217,7 +217,7 @@ def main(pdf_path):
     # Check if cache exists and we're in development mode
     if DEVELOPMENT_MODE and os.path.exists(cache_filename):
         print(f"Loading cached data from {cache_filename}")
-        cached_data = json.loads(Path(cache_filename).read_text())
+        cached_data = json.loads(Path(cache_filename).read_text(encoding="utf-8"))
         resume_data = JSONResume(**cached_data)
     else:
         logger.debug(
@@ -241,7 +241,7 @@ def main(pdf_path):
     github_data = {}
     if DEVELOPMENT_MODE and os.path.exists(github_cache_filename):
         print(f"Loading cached data from {github_cache_filename}")
-        github_data = json.loads(Path(github_cache_filename).read_text())
+        github_data = json.loads(Path(github_cache_filename).read_text(encoding="utf-8"))
     else:
         print(
             f"Fetching GitHub data"
