@@ -114,6 +114,7 @@ def get_network_name(domain: str) -> str:
         "leetcode.com": "LeetCode",
         "stackoverflow.com": "Stack Overflow",
         "hackerrank.com": "HackerRank",
+        "codeforces.com": "Codeforces",
         "behance.net": "Behance",
         "dev.to": "DEV Community",
         "twitter.com": "X",
@@ -495,7 +496,11 @@ def fetch_profile(profiles, network_names, prefix):
 
 
 def transform_evaluation_response(
-    file_name=None, resume_data=None, github_data=None, evaluation=None
+    file_name=None,
+    resume_data=None,
+    github_data=None,
+    codeforces_data=None,
+    evaluation=None,
 ):
     """
     Transform the three inputs (resume_data, github_data, evaluation) into the most important columns as a CSV row.
@@ -668,6 +673,18 @@ def transform_evaluation_response(
         csv_row["github_following"] = 0
         csv_row["github_created_at"] = ""
         csv_row["github_bio"] = ""
+
+    # Extract Codeforces data
+    if codeforces_data:
+        csv_row["codeforces_username"] = codeforces_data.get("username", "")
+        csv_row["codeforces_rating"] = codeforces_data.get("rating", 0)
+        csv_row["codeforces_max_rating"] = codeforces_data.get("max_rating", 0)
+        csv_row["codeforces_rank"] = codeforces_data.get("rank", "")
+    else:
+        csv_row["codeforces_username"] = ""
+        csv_row["codeforces_rating"] = 0
+        csv_row["codeforces_max_rating"] = 0
+        csv_row["codeforces_rank"] = ""
 
     # Extract evaluation scores
     if evaluation and hasattr(evaluation, "scores"):
@@ -936,3 +953,32 @@ def convert_blog_data_to_text(blog_data: dict) -> str:
             blog_text += "\n"
 
     return blog_text
+
+
+def convert_coding_platform_data_to_text(platform_data: dict) -> str:
+    """Convert Codeforces (or other coding platform) data to a readable text block
+    for inclusion in the LLM evaluation prompt.
+
+    Args:
+        platform_data: dict returned by fetch_codeforces_data()
+
+    Returns:
+        Formatted text block prefixed with === CODEFORCES DATA ===
+    """
+    if not platform_data:
+        return ""
+
+    platform = platform_data.get("platform", "unknown").upper()
+    text = f"\n\n=== {platform} DATA ===\n"
+
+    if platform == "CODEFORCES":
+        text += f"Username: {platform_data.get('username', 'N/A')}\n"
+        text += f"Current Rating: {platform_data.get('rating', 'N/A')}\n"
+        text += f"Max Rating: {platform_data.get('max_rating', 'N/A')}\n"
+        text += f"Current Rank: {platform_data.get('rank', 'N/A')}\n"
+        text += f"Max Rank: {platform_data.get('max_rank', 'N/A')}\n"
+        text += f"Contribution: {platform_data.get('contribution', 0)}\n"
+        if platform_data.get("organization"):
+            text += f"Organization: {platform_data.get('organization')}\n"
+
+    return text
