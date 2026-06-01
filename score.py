@@ -5,6 +5,7 @@ import logging
 import csv
 from pdf import PDFHandler
 from github import fetch_and_display_github_info
+from coding_platforms import fetch_codeforces_data
 from models import JSONResume, EvaluationData
 from typing import List, Optional, Dict
 from evaluator import ResumeEvaluator
@@ -15,6 +16,7 @@ from transform import (
     convert_json_resume_to_text,
     convert_github_data_to_text,
     convert_blog_data_to_text,
+    convert_coding_platform_data_to_text,
 )
 from config import DEVELOPMENT_MODE
 
@@ -160,7 +162,10 @@ def print_evaluation_results(
 
 
 def _evaluate_resume(
-    resume_data: JSONResume, github_data: dict = None, blog_data: dict = None
+    resume_data: JSONResume,
+    github_data: dict = None,
+    blog_data: dict = None,
+    codeforces_data: dict = None,
 ) -> Optional[EvaluationData]:
     """Evaluate the resume using AI and display results."""
 
@@ -180,10 +185,13 @@ def _evaluate_resume(
         blog_text = convert_blog_data_to_text(blog_data)
         resume_text += blog_text
 
+    # Add Codeforces data if available
+    if codeforces_data:
+        codeforces_text = convert_coding_platform_data_to_text(codeforces_data)
+        resume_text += codeforces_text
+
     # Evaluate the enhanced resume
     evaluation_result = evaluator.evaluate_resume(resume_text)
-
-    # print(evaluation_result)
 
     return evaluation_result
 
@@ -209,7 +217,7 @@ def main(pdf_path):
     # Check if cache exists and we're in development mode
     if DEVELOPMENT_MODE and os.path.exists(cache_filename):
         print(f"Loading cached data from {cache_filename}")
-        cached_data = json.loads(Path(cache_filename).read_text())
+        cached_data = json.loads(Path(cache_filename).read_text(encoding="utf-8"))
         resume_data = JSONResume(**cached_data)
     else:
         logger.debug(
@@ -226,14 +234,14 @@ def main(pdf_path):
             os.makedirs(os.path.dirname(cache_filename), exist_ok=True)
             Path(cache_filename).write_text(
                 json.dumps(resume_data.model_dump(), indent=2, ensure_ascii=False),
-                encoding='utf-8'
+                encoding="utf-8",
             )
 
-    # Check if cache exists and we're in development mode
+    # Fetch GitHub data (with cache)
     github_data = {}
     if DEVELOPMENT_MODE and os.path.exists(github_cache_filename):
         print(f"Loading cached data from {github_cache_filename}")
-        github_data = json.loads(Path(github_cache_filename).read_text())
+        github_data = json.loads(Path(github_cache_filename).read_text(encoding="utf-8"))
     else:
         print(
             f"Fetching GitHub data"
@@ -252,10 +260,35 @@ def main(pdf_path):
             os.makedirs(os.path.dirname(github_cache_filename), exist_ok=True)
             Path(github_cache_filename).write_text(
                 json.dumps(github_data, indent=2, ensure_ascii=False),
-                encoding='utf-8'
+                encoding="utf-8",
             )
 
-    score = _evaluate_resume(resume_data, github_data)
+    # Fetch Codeforces data (with cache)
+    codeforces_data = {}
+    basename = os.path.basename(pdf_path).replace(".pdf", "")
+    codeforces_cache_filename = f"cache/codeforces_{basename}.json"
+    profiles = []
+    if resume_data and hasattr(resume_data, "basics") and resume_data.basics:
+        profiles = resume_data.basics.profiles or []
+    codeforces_profile = find_profile(profiles, "Codeforces")
+
+    if codeforces_profile:
+        if DEVELOPMENT_MODE and os.path.exists(codeforces_cache_filename):
+            print(f"Loading cached Codeforces data from {codeforces_cache_filename}")
+            codeforces_data = json.loads(
+                Path(codeforces_cache_filename).read_text(encoding="utf-8")
+            )
+        else:
+            print(f"Fetching Codeforces data for {codeforces_profile.username}")
+            codeforces_data = fetch_codeforces_data(codeforces_profile.url)
+            if DEVELOPMENT_MODE and codeforces_data:
+                os.makedirs("cache", exist_ok=True)
+                Path(codeforces_cache_filename).write_text(
+                    json.dumps(codeforces_data, indent=2, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+
+    score = _evaluate_resume(resume_data, github_data, codeforces_data=codeforces_data)
 
     # Get candidate name for display
     candidate_name = os.path.basename(pdf_path).replace(".pdf", "")
@@ -276,6 +309,7 @@ def main(pdf_path):
             evaluation=score,
             resume_data=resume_data,
             github_data=github_data,
+            codeforces_data=codeforces_data,
         )
 
         # Write CSV row to file
